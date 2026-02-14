@@ -1,0 +1,30 @@
+vault_cluster:
+  hosts:
+    vault-node-1:
+      ansible_host: ec2-3-89-74-157.compute-1.amazonaws.com
+      vault_raft_node_id: vault-node-1
+    vault-node-2:
+      ansible_host: ec2-98-84-34-24.compute-1.amazonaws.com
+      vault_raft_node_id: vault-node-2
+    vault-node-3:
+      ansible_host: ec2-54-91-82-234.compute-1.amazonaws.com
+      vault_raft_node_id: vault-node-3
+  vars:
+    ansible_user: ec2-user
+    ansible_ssh_private_key_file: ~/.ssh/hashcicoprvaultkeypair.pem
+    ansible_python_interpreter: /usr/bin/python3
+    
+    # Vault yapılandırması
+    vault_version: "1.15.4"
+    vault_cluster_name: production-vault
+    vault_ui_enabled: true
+    vault_tls_disable: false
+    
+    # Load Balancer bilgisi
+    vault_lb_address: vault-lb.example.com
+    vault_lb_port: 8200
+    
+    # AWS KMS Auto Unseal (İsteğe bağlı)
+    vault_awskms_unseal_enabled: false
+    vault_awskms_region: eu-central-1
+    # vault_awskms_kms_key_id: arn:aws:kms:eu-central-1:123456789012:key/12345678-1234-1234-1234-123456789012

@@ -1,0 +1,32 @@
+---
+# Vault kullanıcı ve grup oluşturma
+
+- name: Vault grubu oluştur
+  group:
+    name: "{{ vault_group }}"
+    state: present
+    system: yes
+
+- name: Vault kullanıcısı oluştur
+  user:
+    name: "{{ vault_user }}"
+    group: "{{ vault_group }}"
+    system: yes
+    shell: /bin/false
+    home: "{{ vault_data_dir }}"
+    createhome: no
+    comment: "HashiCorp Vault user"
+
+- name: Vault dizinlerinin sahipliğini ayarla
+  file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ vault_user }}"
+    group: "{{ vault_group }}"
+    mode: '0750'
+  loop:
+    - "{{ vault_config_dir }}"
+    - "{{ vault_data_dir }}"
+    - "{{ vault_tls_dir }}"
+    - "{{ vault_log_dir }}"
+    - "{{ vault_raft_path }}"

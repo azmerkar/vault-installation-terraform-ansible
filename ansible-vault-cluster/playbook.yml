@@ -1,0 +1,107 @@
+---
+# HashiCorp Vault Cluster Kurulum Playbook
+# Bu playbook AWS'de 3 EC2 üzerinde Vault cluster kurar
+
+- name: HashiCorp Vault Cluster Kurulumu
+  hosts: vault_cluster
+  become: yes
+  gather_facts: yes
+  
+  vars:
+    # Temel yapılandırma
+    vault_version: "1.15.4"
+    vault_cluster_name: "production-vault"
+    vault_ui_enabled: true
+    vault_tls_disable: false
+    
+    # Load Balancer yapılandırması
+    vault_lb_address: "vault-lb.example.com"
+    vault_lb_port: 8200
+    
+    # AWS KMS Auto Unseal (İsteğe bağlı - yorumdan çıkarın)
+    # vault_awskms_unseal_enabled: true
+    # vault_awskms_region: "eu-central-1"
+    # vault_awskms_kms_key_id: "arn:aws:kms:eu-central-1:123456789012:key/xxxxx"
+
+  pre_tasks:
+    - name: Gerekli Python paketlerini yükle (pip için)
+      package:
+        name:
+          - python3-pip
+          - python3-setuptools
+        state: present
+      become: yes
+
+    - name: Python cryptography kütüphanesini pip ile yükle
+      pip:
+        name: cryptography
+        state: present
+        executable: pip3
+      become: yes
+    - name: Sistem bilgilerini göster
+      debug:
+        msg: |
+          Host: {{ inventory_hostname }}
+          IP: {{ ansible_default_ipv4.address }}
+          OS: {{ ansible_distribution }} {{ ansible_distribution_version }}
+
+    - name: EC2 instance metadata servisine erişimi kontrol et
+      uri:
+        url: http://169.254.169.254/latest/meta-data/instance-id
+        timeout: 2
+      register: ec2_metadata
+      ignore_errors: yes
+      failed_when: false
+
+    - name: EC2 instance bilgilerini al
+      set_fact:
+        ec2_instance_id: "{{ ec2_metadata.content | default('unknown') }}"
+      when: ec2_metadata.status is defined and ec2_metadata.status == 200
+
+  roles:
+    - role: vault-cluster
+
+  post_tasks:
+    - name: Vault durumunu kontrol et
+      command: "{{ vault_bin_dir | default('/usr/local/bin') }}/vault status -format=json"
+      register: vault_status
+      environment:
+        VAULT_ADDR: "https://127.0.0.1:8200"
+        VAULT_SKIP_VERIFY: "true"
+      ignore_errors: yes
+      changed_when: false
+
+    - name: Vault durum bilgisi
+      debug:
+        msg: |
+          Vault Kurulumu Tamamlandı!
+          
+          Node: {{ inventory_hostname }}
+          Durum: {{ vault_status.stdout | from_json | default({}) }}
+          
+          SONRAKI ADIMLAR:
+          
+          1. İlk node'da Vault'u başlatın (sadece bir kez):
+             export VAULT_ADDR='https://{{ ansible_default_ipv4.address }}:8200'
+             export VAULT_SKIP_VERIFY=true
+             vault operator init -format=json > vault-init.json
+          
+          2. Başlatma anahtarlarını güvenli bir yerde saklayın!
+          
+          3. Vault'u unseal edin (3 farklı key ile):
+             vault operator unseal <key-1>
+             vault operator unseal <key-2>
+             vault operator unseal <key-3>
+          
+          4. Root token ile giriş yapın:
+             vault login <root-token>
+          
+          5. Cluster durumunu kontrol edin:
+             vault operator raft list-peers
+          
+          6. Load Balancer'ı yapılandırın:
+             - Backend: https://{{ ansible_default_ipv4.address }}:8200
+             - Health Check: /v1/sys/health
+          
+          7. Diğer node'ları da unseal edin
+      when: inventory_hostname == groups['vault_cluster'][0]

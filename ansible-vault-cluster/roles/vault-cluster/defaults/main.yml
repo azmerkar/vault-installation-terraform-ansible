@@ -1,0 +1,59 @@
+---
+# HashiCorp Vault varsayılan değişkenler
+
+# Vault versiyonu
+vault_version: "1.15.4"
+vault_download_url: "https://releases.hashicorp.com/vault/{{ vault_version }}/vault_{{ vault_version }}_linux_amd64.zip"
+
+# Vault kullanıcı ve grup
+vault_user: vault
+vault_group: vault
+
+# Vault dizinleri
+vault_bin_dir: /usr/local/bin
+vault_config_dir: /etc/vault.d
+vault_data_dir: /opt/vault/data
+vault_tls_dir: /opt/vault/tls
+vault_log_dir: /var/log/vault
+
+# Vault cluster yapılandırması
+vault_cluster_name: "vault-cluster"
+vault_api_addr: "https://{{ ansible_host }}:8200"
+vault_cluster_addr: "https://{{ ansible_host }}:8201"
+
+# Vault listener yapılandırması
+vault_listener_address: "0.0.0.0:8200"
+vault_cluster_listener_address: "0.0.0.0:8201"
+
+# TLS yapılandırması
+vault_tls_disable: false
+vault_tls_cert_file: "{{ vault_tls_dir }}/vault-cert.pem"
+vault_tls_key_file: "{{ vault_tls_dir }}/vault-key.pem"
+vault_tls_ca_file: "{{ vault_tls_dir }}/ca-cert.pem"
+
+# Storage backend (Raft - Integrated Storage)
+vault_storage_type: "raft"
+vault_raft_node_id: "{{ ansible_hostname }}"
+vault_raft_path: "{{ vault_data_dir }}/raft"
+
+# AWS Auto Unseal (İsteğe bağlı)
+vault_awskms_unseal_enabled: false
+vault_awskms_region: "eu-central-1"
+vault_awskms_kms_key_id: ""
+
+# UI yapılandırması
+vault_ui_enabled: true
+
+# Log seviyesi
+vault_log_level: "info"
+
+# Systemd yapılandırması
+vault_service_enabled: true
+vault_service_state: started
+
+# Cluster node'ları (inventory'den otomatik alınır)
+vault_cluster_members: []
+
+# Load Balancer yapılandırması
+vault_lb_address: ""
+vault_lb_port: 8200

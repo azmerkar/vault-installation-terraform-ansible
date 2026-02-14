@@ -1,0 +1,23 @@
+---
+# Vault yapılandırma dosyasını oluşturma
+
+- name: Cluster üyelerini topla
+  set_fact:
+    vault_cluster_members: "{{ groups['vault_cluster'] }}"
+
+- name: Vault yapılandırma dosyasını oluştur
+  template:
+    src: vault.hcl.j2
+    dest: "{{ vault_config_dir }}/vault.hcl"
+    owner: "{{ vault_user }}"
+    group: "{{ vault_group }}"
+    mode: '0640'
+  notify: restart vault
+
+- name: Vault environment dosyasını oluştur
+  template:
+    src: vault.env.j2
+    dest: /etc/vault.d/vault.env
+    owner: "{{ vault_user }}"
+    group: "{{ vault_group }}"
+    mode: '0640'

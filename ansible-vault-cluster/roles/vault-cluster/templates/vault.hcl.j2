@@ -1,0 +1,52 @@
+# Vault Server Configuration
+# {{ ansible_managed }}
+
+ui = {{ vault_ui_enabled | lower }}
+
+listener "tcp" {
+  address       = "{{ vault_listener_address }}"
+  cluster_address = "{{ vault_cluster_listener_address }}"
+
+{% if not vault_tls_disable %}
+  tls_cert_file = "{{ vault_tls_cert_file }}"
+  tls_key_file  = "{{ vault_tls_key_file }}"
+  tls_client_ca_file = "{{ vault_tls_ca_file }}"
+
+{% else %}
+  tls_disable   = 1
+{% endif %}
+}
+
+storage "raft" {
+  path    = "{{ vault_raft_path }}"
+  node_id = "{{ vault_raft_node_id }}"
+
+{% for host in groups['vault_cluster'] %}
+{% if host != inventory_hostname %}
+  retry_join {
+    leader_api_addr = "https://{{ hostvars[host]['ansible_host'] }}:8200"
+{% if not vault_tls_disable %}
+    leader_ca_cert_file = "{{ vault_tls_ca_file }}"
+    leader_client_cert_file = "{{ vault_tls_cert_file }}"
+    leader_client_key_file = "{{ vault_tls_key_file }}"
+    leader_tls_servername = "{{ hostvars[host]['ansible_host'] }}"
+{% endif %}
+  }
+{% endif %}
+{% endfor %}
+
+
+}
+
+
+
+api_addr = "{{ vault_api_addr }}"
+cluster_addr = "{{ vault_cluster_addr }}"
+cluster_name = "{{ vault_cluster_name }}"
+
+log_level = "{{ vault_log_level }}"
+log_format = "json"
+
+# Performance tuning
+max_lease_ttl = "768h"
+default_lease_ttl = "768h"

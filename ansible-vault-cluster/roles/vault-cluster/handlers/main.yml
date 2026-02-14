@@ -1,0 +1,18 @@
+---
+# Vault handlers
+
+- name: reload systemd
+  systemd:
+    daemon_reload: yes
+
+- name: restart vault
+  systemd:
+    name: vault
+    state: restarted
+  when: vault_service_enabled | bool
+
+- name: reload vault
+  systemd:
+    name: vault
+    state: reloaded
+  when: vault_service_enabled | bool

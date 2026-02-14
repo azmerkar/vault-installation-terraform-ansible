@@ -1,0 +1,45 @@
+---
+# HashiCorp Vault Cluster kurulum ana task'ları
+
+- name: Gerekli paketlerin yüklenmesini sağla
+  include_tasks: prerequisites.yml
+  tags: 
+    - vault
+    - prerequisites
+
+- name: Vault kullanıcı ve grup oluştur
+  include_tasks: user.yml
+  tags:
+    - vault
+    - user
+
+- name: Vault binary'sini indir ve kur
+  include_tasks: install.yml
+  tags:
+    - vault
+    - install
+
+- name: TLS sertifikalarını yapılandır
+  include_tasks: tls.yml
+  when: not vault_tls_disable
+  tags:
+    - vault
+    - tls
+
+- name: Vault yapılandırma dosyasını oluştur
+  include_tasks: configure.yml
+  tags:
+    - vault
+    - configure
+
+- name: Vault systemd servisini yapılandır
+  include_tasks: service.yml
+  tags:
+    - vault
+    - service
+
+- name: Vault cluster'ı başlat
+  include_tasks: cluster.yml
+  tags:
+    - vault
+    - cluster

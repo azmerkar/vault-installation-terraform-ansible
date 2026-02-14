@@ -1,0 +1,60 @@
+---
+# Vault binary kurulumu
+
+- name: Vault binary'sinin kurulu olup olmadığını kontrol et
+  stat:
+    path: "{{ vault_bin_dir }}/vault"
+  register: vault_binary
+
+- name: Mevcut Vault versiyonunu kontrol et
+  command: "{{ vault_bin_dir }}/vault version"
+  register: installed_vault_version
+  changed_when: false
+  failed_when: false
+  when: vault_binary.stat.exists
+
+- name: Vault binary'sini indir
+  get_url:
+    url: "{{ vault_download_url }}"
+    dest: "/tmp/vault_{{ vault_version }}.zip"
+    mode: '0644'
+  when: >
+    not vault_binary.stat.exists or
+    vault_version not in installed_vault_version.stdout | default('')
+
+- name: Vault binary'sini çıkart
+  unarchive:
+    src: "/tmp/vault_{{ vault_version }}.zip"
+    dest: "{{ vault_bin_dir }}"
+    remote_src: yes
+    mode: '0755'
+    owner: root
+    group: root
+  when: >
+    not vault_binary.stat.exists or
+    vault_version not in installed_vault_version.stdout | default('')
+  notify: restart vault
+
+- name: İndirilen zip dosyasını temizle
+  file:
+    path: "/tmp/vault_{{ vault_version }}.zip"
+    state: absent
+
+- name: Vault binary'sine execute yetkisi ver
+  file:
+    path: "{{ vault_bin_dir }}/vault"
+    mode: '0755'
+    owner: root
+    group: root
+
+- name: Vault mlock capability'si ekle
+  capabilities:
+    path: "{{ vault_bin_dir }}/vault"
+    capability: cap_ipc_lock=+ep
+    state: present
+
+- name: Vault autocomplete'i etkinleştir
+  shell: "{{ vault_bin_dir }}/vault -autocomplete-install"
+  args:
+    creates: /root/.bashrc
+  ignore_errors: yes

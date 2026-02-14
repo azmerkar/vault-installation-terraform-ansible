@@ -1,0 +1,53 @@
+---
+# Gerekli paketlerin kurulumu
+
+- name: Sistem paketlerini güncelle (Debian/Ubuntu)
+  apt:
+    update_cache: yes
+    cache_valid_time: 3600
+  when: ansible_os_family == "Debian"
+
+- name: Sistem paketlerini güncelle (RedHat/CentOS)
+  yum:
+    update_cache: yes
+  when: ansible_os_family == "RedHat"
+
+- name: Gerekli paketleri kur (Debian/Ubuntu)
+  apt:
+    name:
+      - unzip
+      - curl
+      - jq
+      - openssl
+      - python3-pip
+    state: present
+  when: ansible_os_family == "Debian"
+
+- name: Gerekli paketleri kur (RedHat/CentOS)
+  yum:
+    name:
+      - unzip
+      - curl
+      - jq
+      - openssl
+      - python3-pip
+    state: present
+  when: ansible_os_family == "RedHat"
+
+- name: Python hvac kütüphanesini kur (Vault API için)
+  pip:
+    name: hvac
+    state: present
+    executable: pip3
+
+- name: Vault dizinlerini oluştur
+  file:
+    path: "{{ item }}"
+    state: directory
+    mode: '0755'
+  loop:
+    - "{{ vault_config_dir }}"
+    - "{{ vault_data_dir }}"
+    - "{{ vault_tls_dir }}"
+    - "{{ vault_log_dir }}"
+    - "{{ vault_raft_path }}"

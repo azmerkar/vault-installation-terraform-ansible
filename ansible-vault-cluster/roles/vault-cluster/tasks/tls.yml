@@ -1,0 +1,138 @@
+---
+# TLS sertifikalarını yapılandırma
+
+- name: TLS sertifikalarının varlığını kontrol et
+  stat:
+    path: "{{ item }}"
+  register: tls_files
+  loop:
+    - "{{ vault_tls_cert_file }}"
+    - "{{ vault_tls_key_file }}"
+  when: not vault_tls_disable
+
+- name: Self-signed CA oluştur (eğer yoksa)
+  block:
+    - name: CA private key oluştur
+      openssl_privatekey:
+        path: "{{ vault_tls_dir }}/ca-key.pem"
+        size: 4096
+        type: RSA
+      delegate_to: "{{ groups['vault_cluster'][0] }}"
+      run_once: true
+
+    - name: CA CSR oluştur
+      openssl_csr:
+        path: "{{ vault_tls_dir }}/ca-csr.pem"
+        privatekey_path: "{{ vault_tls_dir }}/ca-key.pem"
+        common_name: "Vault CA"
+        organization_name: "Vault Cluster"
+        basic_constraints:
+          - "CA:TRUE"
+        basic_constraints_critical: yes
+        key_usage:
+          - keyCertSign
+          - cRLSign
+        key_usage_critical: yes
+      delegate_to: "{{ groups['vault_cluster'][0] }}"
+      run_once: true
+
+    - name: CA sertifikası oluştur
+      openssl_certificate:
+        path: "{{ vault_tls_ca_file }}"
+        privatekey_path: "{{ vault_tls_dir }}/ca-key.pem"
+        csr_path: "{{ vault_tls_dir }}/ca-csr.pem"
+        provider: selfsigned
+        selfsigned_not_after: "+3650d"
+      delegate_to: "{{ groups['vault_cluster'][0] }}"
+      run_once: true
+  when: 
+    - not vault_tls_disable
+    - tls_files.results | selectattr('stat.exists', 'equalto', false) | list | length > 0
+
+- name: Node için private key oluştur
+  openssl_privatekey:
+    path: "{{ vault_tls_key_file }}"
+    size: 4096
+    type: RSA
+    owner: "{{ vault_user }}"
+    group: "{{ vault_group }}"
+    mode: '0400'
+  when: not vault_tls_disable
+
+- name: Node için CSR oluştur
+  openssl_csr:
+    path: "{{ vault_tls_dir }}/vault-csr.pem"
+    privatekey_path: "{{ vault_tls_key_file }}"
+    common_name: "{{ ansible_host }}"
+    subject_alt_name:
+      - "DNS:{{ ansible_host }}"
+  when: not vault_tls_disable
+
+- name: CA sertifikasını controller'a indir
+  fetch:
+    src: "{{ vault_tls_ca_file }}"
+    dest: "/tmp/vault-ca-cert.pem"
+    flat: yes
+  when:
+    - not vault_tls_disable
+    - inventory_hostname == groups['vault_cluster'][0]
+
+- name: CA sertifikasını diğer node'lara kopyala
+  copy:
+    src: "/tmp/vault-ca-cert.pem"
+    dest: "{{ vault_tls_ca_file }}"
+    owner: "{{ vault_user }}"
+    group: "{{ vault_group }}"
+    mode: '0644'
+  when: 
+    - not vault_tls_disable
+    - inventory_hostname != groups['vault_cluster'][0]
+
+- name: CA Private Key'i controller'a indir (İmzalama için)
+  fetch:
+    src: "{{ vault_tls_dir }}/ca-key.pem"
+    dest: "/tmp/vault-ca-key.pem"
+    flat: yes
+  when: 
+    - not vault_tls_disable
+    - inventory_hostname == groups['vault_cluster'][0]
+
+- name: Node CSR'ı controller'a indir
+  fetch:
+    src: "{{ vault_tls_dir }}/vault-csr.pem"
+    dest: "/tmp/{{ inventory_hostname }}.csr"
+    flat: yes
+  when: not vault_tls_disable
+
+- name: Sertifikayı controller üzerinde imzala
+  openssl_certificate:
+    path: "/tmp/{{ inventory_hostname }}.crt"
+    csr_path: "/tmp/{{ inventory_hostname }}.csr"
+    provider: ownca
+    ownca_path: "/tmp/vault-ca-cert.pem"
+    ownca_privatekey_path: "/tmp/vault-ca-key.pem"
+    ownca_not_after: "+365d"
+  delegate_to: localhost
+  become: false
+  when: not vault_tls_disable
+
+- name: İmzalanmış sertifikayı node'a yükle
+  copy:
+    src: "/tmp/{{ inventory_hostname }}.crt"
+    dest: "{{ vault_tls_cert_file }}"
+    owner: "{{ vault_user }}"
+    group: "{{ vault_group }}"
+    mode: '0644'
+  when: not vault_tls_disable
+
+- name: TLS dosyalarının izinlerini ayarla
+  file:
+    path: "{{ item }}"
+    owner: "{{ vault_user }}"
+    group: "{{ vault_group }}"
+    mode: '0640'
+  loop:
+    - "{{ vault_tls_cert_file }}"
+    - "{{ vault_tls_key_file }}"
+    - "{{ vault_tls_ca_file }}"
+  when: not vault_tls_disable

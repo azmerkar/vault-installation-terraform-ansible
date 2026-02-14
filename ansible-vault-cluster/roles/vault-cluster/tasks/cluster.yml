@@ -1,0 +1,124 @@
+---
+# Vault Cluster'ı yapılandırma ve başlatma
+
+- name: Vault'un başlatılmış olup olmadığını kontrol et
+  uri:
+    url: "{{ vault_api_addr }}/v1/sys/init"
+    method: GET
+    validate_certs: no
+    status_code: [200, 400]
+  register: vault_init_status
+  ignore_errors: yes
+
+- name: İlk node'da Vault'u başlat
+  block:
+    - name: Vault'u başlat (initialize)
+      uri:
+        url: "{{ vault_api_addr }}/v1/sys/init"
+        method: POST
+        validate_certs: no
+        body_format: json
+        body:
+          secret_shares: 5
+          secret_threshold: 3
+        status_code: 200
+      register: vault_init_result
+      when: 
+        - inventory_hostname == groups['vault_cluster'][0]
+        - not vault_init_status.json.initialized | default(false)
+
+    - name: Başlatma anahtarlarını kaydet
+      copy:
+        content: "{{ vault_init_result.json | to_nice_json }}"
+        dest: "{{ vault_data_dir }}/vault-init-keys.json"
+        owner: "{{ vault_user }}"
+        group: "{{ vault_group }}"
+        mode: '0400'
+      when: 
+        - inventory_hostname == groups['vault_cluster'][0]
+        - vault_init_result is defined
+        - vault_init_result.json is defined
+
+    - name: Başlatma anahtarlarını controller'a indir
+      fetch:
+        src: "{{ vault_data_dir }}/vault-init-keys.json"
+        dest: "vault-init-keys.json"
+        flat: yes
+      when: 
+        - inventory_hostname == groups['vault_cluster'][0]
+        - vault_init_result is defined
+
+    - name: Başlatma anahtarlarını EKRANDA GÖSTER
+      debug:
+        msg: |
+          ********************************************************************************
+          *                                                                              *
+          *                       VAULT BAŞARIYLA BAŞLATILDI                             *
+          *                                                                              *
+          ********************************************************************************
+          
+          DOSYA KAYDEDİLDİ:
+          Local: ./vault-init-keys.json
+          Remote: {{ vault_data_dir }}/vault-init-keys.json
+          
+          --------------------------------------------------------------------------------
+          ROOT TOKEN:
+          {{ vault_init_result.json.root_token }}
+          --------------------------------------------------------------------------------
+          
+          --------------------------------------------------------------------------------
+          UNSEAL KEYS (3 adet gereklidir):
+          {% for key in vault_init_result.json.keys %}
+          - {{ key }}
+          {% endfor %}
+          --------------------------------------------------------------------------------
+          
+          Lütfen bu bilgileri güvenli bir yere kaydedin!
+      when: 
+        - inventory_hostname == groups['vault_cluster'][0]
+        - vault_init_result is defined
+        - vault_init_result.json is defined
+
+  when: 
+    - inventory_hostname == groups['vault_cluster'][0]
+    - vault_init_status is defined
+    - not vault_init_status.json.initialized | default(false)
+
+- name: Diğer node'ları cluster'a join et
+  block:
+    - name: Vault'un seal durumunu kontrol et
+      uri:
+        url: "{{ vault_api_addr }}/v1/sys/seal-status"
+        method: GET
+        validate_certs: no
+        status_code: 200
+      register: vault_seal_status
+
+    - name: Raft cluster'a join ol
+      uri:
+        url: "{{ vault_api_addr }}/v1/sys/storage/raft/join"
+        method: POST
+        validate_certs: no
+        body_format: json
+        body:
+          leader_api_addr: "https://{{ hostvars[groups['vault_cluster'][0]]['ansible_default_ipv4']['address'] }}:8200"
+          leader_ca_cert: "{{ lookup('file', vault_tls_ca_file) }}"
+        status_code: [200, 400]
+      register: raft_join_result
+      when: 
+        - vault_seal_status.json.initialized | default(false)
+        - not vault_seal_status.json.cluster_id is defined or vault_seal_status.json.cluster_id == ""
+      ignore_errors: yes
+
+  when: inventory_hostname != groups['vault_cluster'][0]
+
+- name: Cluster durumunu görüntüle
+  debug:
+    msg: |
+      Vault Cluster Durumu:
+      - Node: {{ inventory_hostname }}
+      - API Adresi: {{ vault_api_addr }}
+      - Cluster Adresi: {{ vault_cluster_addr }}
+      
+      Not: Vault başlatıldıktan sonra unseal işlemi yapılmalıdır.
+      Unseal için: vault operator unseal <unseal-key>
